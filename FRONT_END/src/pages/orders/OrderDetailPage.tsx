@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Button, ButtonLink, PageState, StatusBadge, showToast } from "../../components/common/index.ts";
 import { PageBanner } from "../../components/layout/PageBanner.tsx";
@@ -8,6 +9,7 @@ import { formatAddress, formatMoney } from "../../lib/format.ts";
 import { ORDER_STATUSES, orderStatusLabel, orderStatusTone, paymentMethodLabel, paymentStatusLabel } from "../../lib/orderLabel.ts";
 import { orderService } from "../../services/order.service.ts";
 import { paymentService } from "../../services/payment.service.ts";
+import { getSocket } from "../../services/socket/socketClient.ts";
 import styles from "./OrderDetailPage.module.css";
 
 const flow = ORDER_STATUSES.filter((item) => item.value !== "cancelled" && item.value !== "returned");
@@ -23,6 +25,21 @@ export function OrderDetailPage() {
     ]);
     return { order: orderResult.data, items: itemResult.data };
   }, [id]);
+
+  useEffect(() => {
+    if (!id) return;
+    const socket = getSocket();
+    const handleOrderStatusUpdated = (payload: { orderId?: string }) => {
+      if (payload?.orderId && String(payload.orderId) === String(id)) {
+        reload();
+      }
+    };
+
+    socket.on("order:status_updated", handleOrderStatusUpdated);
+    return () => {
+      socket.off("order:status_updated", handleOrderStatusUpdated);
+    };
+  }, [id, reload]);
 
   const order = data?.order;
   const items = data?.items ?? [];

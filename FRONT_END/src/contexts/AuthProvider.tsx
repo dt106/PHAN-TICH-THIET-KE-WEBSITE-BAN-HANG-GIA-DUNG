@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { authService } from "../services/auth.service.ts";
 import { writeToken, readToken } from "../services/session.ts";
+import { disconnectSocket } from "../services/socket/socketClient.ts";
 import type { User } from "../types/api.ts";
 import { AuthContext } from "./auth-context.ts";
 
@@ -36,6 +37,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       /* Token stateless — client vẫn xóa phiên. */
     }
+    disconnectSocket();
     writeToken(null);
     setUser(null);
   }, []);

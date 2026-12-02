@@ -1,0 +1,176 @@
+{
+  "executedAt": "2026-12-02T14:13:35.081Z",
+  "totalCases": 5,
+  "passed": 5,
+  "failed": 0,
+  "passRate": "100.0%",
+  "averageLatencyMs": 38.8,
+  "latencyThresholdMs": 300,
+  "testResults": [
+    {
+      "id": "TC-ORD-01",
+      "name": "Khách đặt đơn mới -> Admin nhận thông báo tức thì",
+      "description": "Khách đặt đơn COD trên /checkout; Admin trên /orders nhận Toast, Badge +1 và bảng tự hiển thị mã đơn mới không cần F5.",
+      "status": "PASS",
+      "latencyMs": 93,
+      "thresholdMs": 300,
+      "screenshots": [
+        "e2e/screenshots/orders/TC01_Admin_New_Order_Realtime.png",
+        "e2e/screenshots/orders/TC01_Customer_Order_Placed.png"
+      ],
+      "details": {
+        "orderId": "6b1027827a7f5b60a7db1840",
+        "orderNumber": "DH-20261202-577498",
+        "adminBadgeBefore": 0,
+        "adminBadgeAfter": 1,
+        "adminReloadsDuringTest": 0,
+        "clickToToastMs": 150,
+        "clickToBadgeMs": 93,
+        "clickToTableMs": 150,
+        "responseToToastMs": 93,
+        "socketToToastMs": 65
+      }
+    },
+    {
+      "id": "TC-ORD-02",
+      "name": "Admin đổi trạng thái đơn -> Khách nhận thông báo & UI tự cập nhật",
+      "description": "Admin chuyển pending -> confirmed -> processing -> shipping -> delivered; Timeline Admin cập nhật ngay, Khách nhận Toast/Badge, Stepper tự nhảy, ẩn 'Hủy đơn' ở processing và hiện 'Đã nhận hàng' ở delivered.",
+      "status": "PASS",
+      "latencyMs": 23,
+      "thresholdMs": 300,
+      "screenshots": [
+        "e2e/screenshots/orders/TC02_Customer_Processing_Hide_Cancel.png",
+        "e2e/screenshots/orders/TC02_Customer_Order_Delivered_Realtime.png",
+        "e2e/screenshots/orders/TC02_Admin_Order_Delivered_Timeline.png"
+      ],
+      "details": {
+        "orderId": "6b1027827a7f5b60a7db1840",
+        "orderNumber": "DH-20261202-577498",
+        "customerReloadsDuringTest": 0,
+        "adminReloadsDuringTest": 0,
+        "finalCustomerBadge": 5,
+        "steps": [
+          {
+            "status": "confirmed",
+            "clickToToastMs": 65,
+            "clickToBadgeMs": 65,
+            "clickToStepperMs": 65,
+            "responseToToastMs": 23,
+            "socketToToastMs": 33,
+            "hasNotificationEvent": true,
+            "hasOrderStatusEvent": true,
+            "cancelVisible": true,
+            "confirmDeliveryVisible": false
+          },
+          {
+            "status": "processing",
+            "clickToToastMs": 67,
+            "clickToBadgeMs": 68,
+            "clickToStepperMs": 68,
+            "responseToToastMs": 21,
+            "socketToToastMs": 35,
+            "hasNotificationEvent": true,
+            "hasOrderStatusEvent": true,
+            "cancelVisible": false,
+            "confirmDeliveryVisible": false
+          },
+          {
+            "status": "shipping",
+            "clickToToastMs": 67,
+            "clickToBadgeMs": 68,
+            "clickToStepperMs": 68,
+            "responseToToastMs": 21,
+            "socketToToastMs": 30,
+            "hasNotificationEvent": true,
+            "hasOrderStatusEvent": true,
+            "cancelVisible": false,
+            "confirmDeliveryVisible": false
+          },
+          {
+            "status": "delivered",
+            "clickToToastMs": 61,
+            "clickToBadgeMs": 47,
+            "clickToStepperMs": 65,
+            "responseToToastMs": 19,
+            "socketToToastMs": 21,
+            "hasNotificationEvent": true,
+            "hasOrderStatusEvent": true,
+            "cancelVisible": false,
+            "confirmDeliveryVisible": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "TC-ORD-03",
+      "name": "Khách bấm \"Đã nhận hàng\" -> Admin nhận thông báo hoàn tất",
+      "description": "Khách xác nhận nhận hàng trên /orders/:id; Admin nhận Toast + Badge +1 và trang /orders/:id tự chuyển sang Hoàn thành & Đã thanh toán.",
+      "status": "PASS",
+      "latencyMs": 30,
+      "thresholdMs": 300,
+      "screenshots": [
+        "e2e/screenshots/orders/TC03_Admin_Order_Completed_Realtime.png",
+        "e2e/screenshots/orders/TC03_Customer_Confirmed_Delivery.png"
+      ],
+      "details": {
+        "orderId": "6b1027827a7f5b60a7db1840",
+        "orderNumber": "DH-20261202-577498",
+        "adminBadgeBefore": 1,
+        "adminBadgeAfter": 2,
+        "clickToToastMs": 58,
+        "clickToBadgeMs": 32,
+        "clickToStatusCompleteMs": 58,
+        "responseToToastMs": 30,
+        "adminReloadsDuringTest": 0
+      }
+    },
+    {
+      "id": "TC-ORD-04",
+      "name": "Khách tự hủy đơn -> Admin nhận thông báo hủy",
+      "description": "Khách đặt đơn COD thứ 2 và bấm 'Hủy đơn' khi pending; Admin nhận Notification 'Khách đã hủy đơn...' và UI chuyển sang Đã hủy.",
+      "status": "PASS",
+      "latencyMs": 16,
+      "thresholdMs": 300,
+      "screenshots": [
+        "e2e/screenshots/orders/TC04_Admin_Order_Cancelled_Realtime.png",
+        "e2e/screenshots/orders/TC04_Customer_Order_Cancelled.png"
+      ],
+      "details": {
+        "orderId": "6b10278a7a7f5b60a7db192e",
+        "orderNumber": "DH-20261202-898363",
+        "adminBadgeBefore": 3,
+        "adminBadgeAfter": 4,
+        "clickToToastMs": 49,
+        "clickToBadgeMs": 46,
+        "clickToCancelledMs": 119,
+        "responseToToastMs": 16,
+        "adminReloadsDuringTest": 0
+      }
+    },
+    {
+      "id": "TC-ORD-05",
+      "name": "Deep-link Chuông & Persistence sau F5",
+      "description": "Khách mở Chuông trên trang chủ /, bấm thông báo chưa đọc -> điều hướng đúng /orders/:id, badge -1, sau F5 trạng thái isRead giữ nguyên từ MongoDB.",
+      "status": "PASS",
+      "latencyMs": 32,
+      "thresholdMs": 300,
+      "screenshots": [
+        "e2e/screenshots/orders/TC05_Customer_Home_Bell_Dropdown.png",
+        "e2e/screenshots/orders/TC05_Customer_Deeplink_After_F5_Persisted.png"
+      ],
+      "details": {
+        "clickedNotificationId": "6b10278a7a7f5b60a7db1939",
+        "clickedTitle": "Đặt hàng thành công #DH-20261202-898363",
+        "navigatedUrl": "http://localhost:3000/orders/6b10278a7a7f5b60a7db192e",
+        "navigatedOrderId": "6b10278a7a7f5b60a7db192e",
+        "unreadBefore": 6,
+        "unreadAfterClick": 5,
+        "unreadAfterReload": 5,
+        "unreadDotCountAfterReload": 0,
+        "dbIsRead": true,
+        "dbReadAt": "2026-12-02T14:13:33.683Z",
+        "clickToNavigationMs": 32
+      }
+    }
+  ]
+}

@@ -12,8 +12,6 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 
-import Header from '../../layouts/Header';
-
 import StatCard from '../../components/shared/StatCard';
 import StatusBadge from '../../components/shared/StatusBadge';
 import DataTable, {
@@ -384,13 +382,7 @@ export default function DashboardPage() {
     ];
 
   return (
-    <>
-      <Header
-        title="Dashboard"
-        subtitle="Tổng quan hoạt động kinh doanh của cửa hàng"
-      />
-
-      <main className="min-w-0 space-y-5 p-4 sm:p-5 lg:space-y-6 lg:p-8">
+    <div className="min-w-0 space-y-5 p-4 sm:p-5 lg:space-y-6 lg:p-8">
 
         {/* PAGE ACTIONS */}
 
@@ -858,7 +850,6 @@ export default function DashboardPage() {
             </Link>
           </div>
         </section>
-      </main>
-    </>
+      </div>
   );
 }

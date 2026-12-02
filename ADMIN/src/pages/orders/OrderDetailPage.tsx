@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -23,6 +23,7 @@ import LoadingState from '../../components/shared/LoadingState';
 
 import { ordersService } from '../../services/orders/orders.service';
 import { orderItemsService } from '../../services/orders/orderItems.service';
+import { getSocket } from '../../services/socket/socketClient';
 
 import type { Order, OrderStatus, PaymentStatus } from '../../types/order.types';
 import type { OrderItem } from '../../types/order-item.types';
@@ -203,18 +204,19 @@ export default function OrderDetailPage() {
   const [error, setError] = useState('');
   const [saveMessage, setSaveMessage] = useState('');
 
-  useEffect(() => {
-    let active = true;
-    if (!id) return () => { active = false; };
+  const fetchOrderDetail = useCallback(
+    async (options?: { silent?: boolean; isActive?: () => boolean }) => {
+      if (!id) return;
 
-    const fetchOrderDetail = async () => {
+      const isStillActive = options?.isActive ?? (() => true);
+
       try {
         const [orderResult, itemsResult] = await Promise.allSettled([
           ordersService.getOrderById(id),
           orderItemsService.getOrderItemsByOrderId(id),
         ]);
 
-        if (!active) return;
+        if (!isStillActive()) return;
 
         if (orderResult.status === 'rejected') {
           throw orderResult.reason;
@@ -239,25 +241,70 @@ export default function OrderDetailPage() {
         if (itemsResult.status === 'fulfilled') {
           const itemsData = itemsResult.value.data;
           setOrderItems(Array.isArray(itemsData) ? itemsData : []);
-        } else {
+        } else if (!options?.silent) {
           setOrderItems([]);
         }
       } catch (err) {
-        if (!active) return;
-        setOrder(null);
-        setOrderItems([]);
-        setError(err instanceof Error ? err.message : 'Không thể tải thông tin đơn hàng.');
+        if (!isStillActive()) return;
+        if (!options?.silent) {
+          setOrder(null);
+          setOrderItems([]);
+          setError(err instanceof Error ? err.message : 'Không thể tải thông tin đơn hàng.');
+        }
       } finally {
-        if (active) {
+        if (isStillActive() && !options?.silent) {
           setLoading(false);
           setItemsLoading(false);
         }
       }
+    },
+    [id],
+  );
+
+  useEffect(() => {
+    let active = true;
+    if (!id) return () => { active = false; };
+
+    const load = async () => {
+      await Promise.resolve();
+      if (!active) return;
+      await fetchOrderDetail({
+        silent: false,
+        isActive: () => active,
+      });
     };
 
-    void fetchOrderDetail();
+    void load();
+
     return () => { active = false; };
-  }, [id]);
+  }, [id, fetchOrderDetail]);
+
+  // Lắng nghe cập nhật trạng thái đơn hàng theo thời gian thực qua Socket.IO.
+  useEffect(() => {
+    if (!id) return;
+
+    const socket = getSocket();
+    let active = true;
+
+    const handleOrderStatusUpdated = (payload: { orderId?: string }) => {
+      const targetOrderId = order?._id || id;
+      if (!payload?.orderId || String(payload.orderId) !== String(targetOrderId)) {
+        return;
+      }
+
+      void fetchOrderDetail({
+        silent: true,
+        isActive: () => active,
+      });
+    };
+
+    socket.on('order:status_updated', handleOrderStatusUpdated);
+
+    return () => {
+      active = false;
+      socket.off('order:status_updated', handleOrderStatusUpdated);
+    };
+  }, [id, order?._id, fetchOrderDetail]);
 
   const allowedStatuses = order ? ALLOWED_TRANSITIONS[order.status] ?? [] : [];
   const currentStatus = order ? ORDER_STATUS_META[order.status] : null;
@@ -297,11 +344,30 @@ export default function OrderDetailPage() {
         throw new Error(response.message || 'Backend không thể cập nhật trạng thái đơn hàng.');
       }
 
-      setOrder((currentOrder) => {
-        if (!currentOrder) return currentOrder;
-        return { ...currentOrder, status: selectedStatus, updatedAt: new Date().toISOString() };
-      });
-      setSelectedStatus(selectedStatus);
+      const rawData = response.data;
+      const updatedCandidate =
+        rawData && typeof rawData === 'object' && 'order' in rawData && rawData.order
+          ? (rawData.order as OrderWithOptionalId)
+          : (rawData as OrderWithOptionalId | undefined);
+
+      const normalizedId = updatedCandidate
+        ? normalizeOrderId(updatedCandidate)
+        : '';
+
+      if (updatedCandidate && (normalizedId || order._id)) {
+        const nextOrder: Order = {
+          ...(updatedCandidate as Order),
+          _id: normalizedId || order._id,
+        };
+        setOrder(nextOrder);
+        setSelectedStatus(nextOrder.status);
+      } else {
+        setOrder((currentOrder) => {
+          if (!currentOrder) return currentOrder;
+          return { ...currentOrder, status: selectedStatus, updatedAt: new Date().toISOString() };
+        });
+        setSelectedStatus(selectedStatus);
+      }
       setSaveMessage(response.message || 'Cập nhật trạng thái đơn hàng thành công.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Cập nhật trạng thái thất bại.');

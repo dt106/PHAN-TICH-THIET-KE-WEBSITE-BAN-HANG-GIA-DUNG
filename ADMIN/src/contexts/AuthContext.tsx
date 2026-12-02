@@ -16,6 +16,7 @@ import {
 } from '../services/auth/adminAuth.service';
 
 import { getAdminProfile } from '../services/profile/adminProfile.service';
+import { disconnectSocket } from '../services/socket/socketClient';
 
 export interface AdminUser {
   _id?: string;
@@ -108,6 +109,7 @@ export function AuthProvider({
    * Xóa token và user hiện tại ở frontend.
    */
   const clearLocalSession = useCallback(() => {
+    disconnectSocket();
     authToken.clear();
     setUser(null);
   }, []);

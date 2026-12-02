@@ -3,7 +3,8 @@
  * Order item document từ MongoDB.
  */
 export interface OrderItem {
-  _id: string;
+  _id?: string;
+  id?: string;
   orderId: string;
 
   productId: string;

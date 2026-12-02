@@ -199,10 +199,6 @@ export const router = createBrowserRouter([
             element: <PaymentsPage />,
           },
           {
-            path: 'orders',
-            element: <OrdersPage />,
-          },
-          {
             path: 'orders/:id',
             element: <OrderDetailPage />,
           },

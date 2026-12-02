@@ -279,3 +279,55 @@ export type AiChatResult = {
   products: Product[];
   createdAt: string;
 };
+
+export type NotificationType =
+  | "order"
+  | "payment"
+  | "review"
+  | "chat"
+  | "account"
+  | "stock"
+  | "promotion";
+
+export type NotificationReferenceType =
+  | "order"
+  | "product"
+  | "review"
+  | "conversation"
+  | "coupon"
+  | "account";
+
+export type CustomerNotification = {
+  id: string;
+  userId: string;
+  senderId: string | null;
+  senderName: string | null;
+  type: NotificationType;
+  title: string;
+  content: string | null;
+  referenceType: NotificationReferenceType | null;
+  referenceId: string | null;
+  actionUrl: string | null;
+  isRead: boolean;
+  readAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type NotificationQueryParams = {
+  page?: number;
+  limit?: number;
+  isRead?: boolean;
+  type?: NotificationType | string;
+};
+
+export type NotificationListResult = {
+  notifications: CustomerNotification[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+  unreadCount: number;
+};

@@ -21,6 +21,7 @@ import Pagination from '../../components/shared/Pagination';
 import { Button } from '../../components/ui/buttons/Button';
 
 import { ordersService } from '../../services/orders/orders.service';
+import { getSocket } from '../../services/socket/socketClient';
 
 import type {
     Order,
@@ -237,6 +238,31 @@ export default function OrdersPage() {
 
         return () => {
             cancelled = true;
+        };
+    }, [fetchOrders]);
+
+    // Tự động làm mới danh sách đơn hàng khi có đơn mới hoặc đơn đổi trạng thái qua Socket.IO.
+    useEffect(() => {
+        const socket = getSocket();
+        let cancelled = false;
+
+        const signal = {
+            get cancelled() {
+                return cancelled;
+            },
+        };
+
+        const handleRealtimeRefresh = () => {
+            void fetchOrders(signal);
+        };
+
+        socket.on('order:created', handleRealtimeRefresh);
+        socket.on('order:status_updated', handleRealtimeRefresh);
+
+        return () => {
+            cancelled = true;
+            socket.off('order:created', handleRealtimeRefresh);
+            socket.off('order:status_updated', handleRealtimeRefresh);
         };
     }, [fetchOrders]);
 

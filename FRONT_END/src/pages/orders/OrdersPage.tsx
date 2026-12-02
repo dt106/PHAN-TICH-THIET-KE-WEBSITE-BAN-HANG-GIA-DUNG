@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ButtonLink, PageState, Pagination, StatusBadge } from "../../components/common/index.ts";
 import { PageBanner } from "../../components/layout/PageBanner.tsx";
@@ -5,6 +6,7 @@ import { useRequest } from "../../hooks/useRequest.ts";
 import { formatDate, formatMoney } from "../../lib/format.ts";
 import { ORDER_STATUSES, orderStatusLabel, orderStatusTone, paymentMethodLabel, paymentStatusLabel } from "../../lib/orderLabel.ts";
 import { orderService } from "../../services/order.service.ts";
+import { getSocket } from "../../services/socket/socketClient.ts";
 import type { OrderStatus } from "../../types/api.ts";
 import styles from "./OrdersPage.module.css";
 
@@ -14,10 +16,22 @@ export function OrdersPage() {
   const [params, setParams] = useSearchParams();
   const status = (params.get("status") ?? "") as "" | OrderStatus;
   const page = Number(params.get("page") ?? "1") || 1;
-  const { data, error, loading } = useRequest(async () => {
+  const { data, error, loading, reload } = useRequest(async () => {
     const result = await orderService.getMyOrders({ status: status || undefined, page, limit: 10 });
     return { orders: result.data, pagination: result.pagination ?? null };
   }, [status, page]);
+
+  useEffect(() => {
+    const socket = getSocket();
+    const handleOrderStatusUpdated = () => {
+      reload();
+    };
+
+    socket.on("order:status_updated", handleOrderStatusUpdated);
+    return () => {
+      socket.off("order:status_updated", handleOrderStatusUpdated);
+    };
+  }, [reload]);
 
   function setStatus(value: string) {
     const next = new URLSearchParams(params);

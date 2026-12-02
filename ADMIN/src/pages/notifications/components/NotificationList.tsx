@@ -1,4 +1,3 @@
-
 import {
   Bell,
   Check,
@@ -19,8 +18,9 @@ import type {
 
 interface NotificationListProps {
   notifications: NotificationView[];
-  onMarkRead: (id: number) => void;
-  onDelete: (id: number) => void;
+  busyId?: string | null;
+  onMarkRead: (id: string) => void;
+  onDelete: (id: string) => void;
   onOpen: (notification: NotificationView) => void;
 }
 
@@ -81,6 +81,7 @@ function formatDate(value: string) {
 
 export default function NotificationList({
   notifications,
+  busyId = null,
   onMarkRead,
   onDelete,
   onOpen,
@@ -102,8 +103,9 @@ export default function NotificationList({
   return (
     <div className="overflow-hidden rounded-xl border border-border-default bg-bg-surface">
       {notifications.map((notification, index) => {
-        const config = typeConfig[notification.type];
+        const config = typeConfig[notification.type] ?? typeConfig.order;
         const Icon = config.icon;
+        const isBusy = busyId === notification.id;
 
         return (
           <article
@@ -113,7 +115,7 @@ export default function NotificationList({
                 ? 'border-b border-border-default'
                 : ''
             } ${
-              !notification.is_read ? 'bg-accent-primary/[0.035]' : ''
+              !notification.isRead ? 'bg-accent-primary/[0.035]' : ''
             }`}
           >
             <div
@@ -130,7 +132,7 @@ export default function NotificationList({
               <div className="flex flex-wrap items-center gap-2">
                 <h3
                   className={`text-sm ${
-                    notification.is_read
+                    notification.isRead
                       ? 'font-medium text-text-primary'
                       : 'font-semibold text-text-primary'
                   }`}
@@ -138,7 +140,7 @@ export default function NotificationList({
                   {notification.title}
                 </h3>
 
-                {!notification.is_read && (
+                {!notification.isRead && (
                   <span
                     className="size-2 shrink-0 rounded-full bg-accent-primary"
                     aria-label="Chưa đọc"
@@ -154,21 +156,22 @@ export default function NotificationList({
 
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-muted">
                 <span>{config.label}</span>
-                <span>{formatDate(notification.created_at)}</span>
-                {notification.sender_name && (
-                  <span>Người gửi: {notification.sender_name}</span>
+                <span>{formatDate(notification.createdAt)}</span>
+                {notification.senderName && (
+                  <span>Người gửi: {notification.senderName}</span>
                 )}
               </div>
             </button>
 
             <div className="flex shrink-0 items-start gap-1">
-              {!notification.is_read && (
+              {!notification.isRead && (
                 <button
                   type="button"
+                  disabled={isBusy}
                   onClick={() => onMarkRead(notification.id)}
                   title="Đánh dấu đã đọc"
                   aria-label={`Đánh dấu đã đọc: ${notification.title}`}
-                  className="rounded-lg p-2 text-text-muted transition-colors hover:bg-bg-elevated hover:text-accent-primary"
+                  className="rounded-lg p-2 text-text-muted transition-colors hover:bg-bg-elevated hover:text-accent-primary disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <Check size={17} />
                 </button>
@@ -176,10 +179,11 @@ export default function NotificationList({
 
               <button
                 type="button"
+                disabled={isBusy}
                 onClick={() => onDelete(notification.id)}
                 title="Xóa thông báo"
                 aria-label={`Xóa thông báo: ${notification.title}`}
-                className="rounded-lg p-2 text-text-muted transition-colors hover:bg-status-danger/10 hover:text-status-danger"
+                className="rounded-lg p-2 text-text-muted transition-colors hover:bg-status-danger/10 hover:text-status-danger disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <span className="text-lg leading-none">×</span>
               </button>

@@ -3,6 +3,7 @@ import { API_ENDPOINTS } from '../api/endpoints';
 import type { QueryParams } from '../api/api.types';
 
 import type {
+  Order,
   OrderDetailResponse,
   OrderListResponse,
   OrderStatus,
@@ -46,7 +47,7 @@ export const ordersService = {
     return httpClient.put<{
       success: boolean;
       message?: string;
-      data?: unknown;
+      data?: Order | { order?: Order };
     }>(
       `${API_ENDPOINTS.orders.base}/${encodeURIComponent(id)}/status`,
       payload,

@@ -107,9 +107,9 @@ export default function OrderItemsTable({
                             </thead>
 
                             <tbody className="divide-y divide-border-default">
-                                {items.map((item) => (
+                                {items.map((item, index) => (
                                     <tr
-                                        key={item._id}
+                                        key={item._id || item.id || `${item.productId}-${index}`}
                                         className="transition-colors hover:bg-bg-hover/50"
                                     >
                                         <td className="px-5 py-4">
@@ -172,8 +172,8 @@ export default function OrderItemsTable({
                     </div>
 
                     <div className="divide-y divide-border-default md:hidden">
-                        {items.map((item) => (
-                            <article key={item._id} className="space-y-4 p-4">
+                        {items.map((item, index) => (
+                            <article key={item._id || item.id || `${item.productId}-${index}`} className="space-y-4 p-4">
                                 <div className="flex items-start gap-3">
                                     <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border-default bg-bg-app text-accent-primary">
                                         <Package size={18} />
