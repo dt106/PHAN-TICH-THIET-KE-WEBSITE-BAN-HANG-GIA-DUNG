@@ -12,6 +12,13 @@ import {
   VNPAY_CONFIG,
   ZALOPAY_CONFIG,
 } from "../config/payment";
+import { emitOrderStatusUpdated } from "../socket/socketEmitter";
+import {
+  formatCurrencyVnd,
+  notifyAdmins,
+  notifyUser,
+  runNotificationSafely,
+} from "./notification.service";
 
 const SESSION_DURATION_MS = 15 * 60 * 1000;
 
@@ -362,6 +369,54 @@ export const applyGatewayResult = async (
 
   await Promise.all([payment.save(), order.save()]);
 
+  const orderId = order._id.toString();
+  const actionUrl = `/orders/${orderId}`;
+
+  if (order.userId) {
+    await runNotificationSafely(`applyGatewayResult.notifyUser(${orderId})`, () =>
+      notifyUser({
+        userId: order.userId!.toString(),
+        senderId: null,
+        type: "payment",
+        title: input.success
+          ? `Thanh toán đơn #${order.orderNumber} thành công`
+          : `Thanh toán đơn #${order.orderNumber} chưa thành công`,
+        content: input.success
+          ? `Giao dịch ${input.gateway} (${input.transactionCode}) đã được ghi nhận.`
+          : `Giao dịch ${input.gateway} (${input.transactionCode}) không thành công.`,
+        referenceType: "order",
+        referenceId: orderId,
+        actionUrl,
+      })
+    );
+  }
+
+  await runNotificationSafely(`applyGatewayResult.notifyAdmins(${orderId})`, () =>
+    notifyAdmins({
+      senderId: order.userId ? order.userId.toString() : null,
+      type: "payment",
+      title: input.success
+        ? `Đơn #${order.orderNumber} đã thanh toán ${input.gateway}`
+        : `Thanh toán ${input.gateway} đơn #${order.orderNumber} thất bại`,
+      content: `Giao dịch ${input.transactionCode} số tiền ${formatCurrencyVnd(input.amount)}`,
+      referenceType: "order",
+      referenceId: orderId,
+      actionUrl,
+    })
+  );
+
+  await runNotificationSafely(`applyGatewayResult.emit(${orderId})`, () => {
+    emitOrderStatusUpdated(order.userId?.toString(), {
+      orderId,
+      orderNumber: order.orderNumber,
+      status: order.status,
+      previousStatus: order.status,
+      paymentStatus: order.paymentStatus,
+      updatedAt: (order.updatedAt ?? new Date()).toISOString(),
+      actorRole: "system",
+    });
+  });
+
   return { alreadyProcessed: false, payment };
 };
 
@@ -513,7 +568,7 @@ const markPaymentRefunded = async (
   payment: IPayment,
   refundAmount: number,
   reason?: string
-): Promise<void> => {
+): Promise<IOrder | null> => {
   payment.status = "refunded";
   payment.refundAmount = refundAmount;
   payment.refundedAt = new Date();
@@ -528,12 +583,14 @@ const markPaymentRefunded = async (
     order.paymentStatus = "refunded";
     await order.save();
   }
+  return order;
 };
 
 export const refundPaymentAdmin = async (
   paymentId: string,
   refundAmountInput?: number,
-  reason?: string
+  reason?: string,
+  adminId?: string | null
 ): Promise<IPayment> => {
   const payment = await Payment.findById(new Types.ObjectId(paymentId));
 
@@ -550,7 +607,39 @@ export const refundPaymentAdmin = async (
       ? Math.round(refundAmountInput)
       : payment.amount;
 
-  await markPaymentRefunded(payment, refundAmount, reason);
+  const order = await markPaymentRefunded(payment, refundAmount, reason);
+
+  if (order) {
+    const orderId = order._id.toString();
+    const actionUrl = `/orders/${orderId}`;
+
+    if (order.userId) {
+      await runNotificationSafely(`refundPaymentAdmin.notifyUser(${orderId})`, () =>
+        notifyUser({
+          userId: order.userId!.toString(),
+          senderId: adminId ?? null,
+          type: "payment",
+          title: `Đã hoàn tiền đơn #${order.orderNumber}`,
+          content: `Khoản thanh toán ${formatCurrencyVnd(refundAmount)} cho đơn #${order.orderNumber} đã được hoàn lại.`,
+          referenceType: "order",
+          referenceId: orderId,
+          actionUrl,
+        })
+      );
+    }
+
+    await runNotificationSafely(`refundPaymentAdmin.emit(${orderId})`, () => {
+      emitOrderStatusUpdated(order.userId?.toString(), {
+        orderId,
+        orderNumber: order.orderNumber,
+        status: order.status,
+        previousStatus: order.status,
+        paymentStatus: order.paymentStatus,
+        updatedAt: (order.updatedAt ?? new Date()).toISOString(),
+        actorRole: "admin",
+      });
+    });
+  }
 
   return payment;
 };

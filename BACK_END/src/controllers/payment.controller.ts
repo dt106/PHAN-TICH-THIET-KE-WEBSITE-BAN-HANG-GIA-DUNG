@@ -240,7 +240,8 @@ export const refundPaymentAdmin = async (req: Request, res: Response, next: Next
     const payment = await paymentService.refundPaymentAdmin(
       String(req.params.id),
       req.body.amount,
-      req.body.reason
+      req.body.reason,
+      req.user?.userId ?? null
     );
     return res.status(200).json({
       success: true,

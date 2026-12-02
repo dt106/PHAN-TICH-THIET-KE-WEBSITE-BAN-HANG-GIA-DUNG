@@ -114,7 +114,8 @@ export const updateOrderStatusAdmin = async (req: Request, res: Response, next: 
   try {
     const order = await orderService.updateOrderStatusAdmin(
       String(req.params.id),
-      req.body.status as OrderStatus
+      req.body.status as OrderStatus,
+      req.user?.userId ?? null
     );
     return res.status(200).json({
       success: true,

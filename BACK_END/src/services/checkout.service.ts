@@ -8,7 +8,14 @@ import OrderItem, { IOrderItem } from "../models/OrderItem.model";
 import ProductVariant from "../models/ProductVariant.model";
 import User from "../models/User.model";
 import UserAddress from "../models/UserAddress.model";
+import { emitOrderCreatedToAdmins } from "../socket/socketEmitter";
 import { validateAndCalculateCoupon } from "./coupon.service";
+import {
+  formatCurrencyVnd,
+  notifyAdmins,
+  notifyUser,
+  runNotificationSafely,
+} from "./notification.service";
 
 export interface CheckoutLineItem {
   cartItemId: string;
@@ -291,17 +298,33 @@ export const placeOrder = async (
     }))
   );
 
+  const lowStockItems: Array<{
+    productId: string;
+    productName: string;
+    sku: string;
+    stockQuantity: number;
+  }> = [];
+
   for (const item of summary.items) {
     if (item.variantId) {
-      const decremented = await ProductVariant.updateOne(
+      const updatedVariant = await ProductVariant.findOneAndUpdate(
         { _id: new Types.ObjectId(item.variantId), stockQuantity: { $gte: item.quantity } },
-        { $inc: { stockQuantity: -item.quantity } }
-      );
-      if (decremented.modifiedCount === 0) {
+        { $inc: { stockQuantity: -item.quantity } },
+        { new: true }
+      ).select("sku stockQuantity");
+      if (!updatedVariant) {
         throw new AppError(
           400,
           `Sản phẩm ${item.productName} không đủ tồn kho (yêu cầu ${item.quantity}).`
         );
+      }
+      if (updatedVariant.stockQuantity <= 5) {
+        lowStockItems.push({
+          productId: item.productId,
+          productName: item.productName,
+          sku: updatedVariant.sku ?? item.variantSku ?? item.productSku ?? "N/A",
+          stockQuantity: updatedVariant.stockQuantity,
+        });
       }
     }
   }
@@ -323,6 +346,63 @@ export const placeOrder = async (
     userId: new Types.ObjectId(userId),
     _id: { $in: summary.items.map((item) => new Types.ObjectId(item.cartItemId)) },
   });
+
+  const orderId = createdOrder._id.toString();
+  const orderActionUrl = `/orders/${orderId}`;
+
+  await runNotificationSafely(`placeOrder.notifyAdmins(${orderId})`, () =>
+    notifyAdmins({
+      senderId: userId,
+      type: "order",
+      title: `Đơn hàng mới #${createdOrder.orderNumber}`,
+      content: `${createdOrder.customerName} vừa đặt đơn ${formatCurrencyVnd(createdOrder.totalAmount)} (${createdOrder.paymentMethod}).`,
+      referenceType: "order",
+      referenceId: orderId,
+      actionUrl: orderActionUrl,
+    })
+  );
+
+  if (createdOrder.userId) {
+    await runNotificationSafely(`placeOrder.notifyUser(${orderId})`, () =>
+      notifyUser({
+        userId: createdOrder.userId!.toString(),
+        senderId: null,
+        type: "order",
+        title: `Đặt hàng thành công #${createdOrder.orderNumber}`,
+        content: "Đơn hàng của bạn đã được ghi nhận và đang chờ cửa hàng xác nhận.",
+        referenceType: "order",
+        referenceId: orderId,
+        actionUrl: orderActionUrl,
+      })
+    );
+  }
+
+  await runNotificationSafely(`placeOrder.emitOrderCreated(${orderId})`, () => {
+    emitOrderCreatedToAdmins({
+      orderId,
+      orderNumber: createdOrder.orderNumber,
+      status: createdOrder.status,
+      paymentStatus: createdOrder.paymentStatus,
+      paymentMethod: createdOrder.paymentMethod,
+      totalAmount: createdOrder.totalAmount,
+      customerName: createdOrder.customerName,
+      createdAt: createdOrder.createdAt.toISOString(),
+    });
+  });
+
+  for (const lowStock of lowStockItems) {
+    await runNotificationSafely(`placeOrder.lowStock(${lowStock.sku})`, () =>
+      notifyAdmins({
+        senderId: null,
+        type: "stock",
+        title: "Sản phẩm sắp hết hàng",
+        content: `${lowStock.productName} (${lowStock.sku}) chỉ còn ${lowStock.stockQuantity} sản phẩm trong kho.`,
+        referenceType: "product",
+        referenceId: lowStock.productId,
+        actionUrl: "/product-variants",
+      })
+    );
+  }
 
   return { order: createdOrder, items: createdItems };
 };

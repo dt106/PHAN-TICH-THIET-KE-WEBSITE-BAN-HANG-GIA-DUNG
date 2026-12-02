@@ -179,6 +179,93 @@ export const emitUserTyping = (
   return true;
 };
 
+/**
+ * 6. Phát sự kiện thông báo mới tới riêng một người dùng (notification:new)
+ * Gửi tới room user:${userId}
+ *
+ * @param userId ID người nhận thông báo
+ * @param notification Đối tượng NotificationDTO
+ * @returns boolean true nếu đã phát thành công, false nếu socket chưa sẵn sàng
+ */
+export const emitNotificationToUser = (
+  userId: string,
+  notification: any
+): boolean => {
+  const io = getSafeIO();
+  if (!io || !userId || !notification) {
+    return false;
+  }
+
+  const room = `user:${userId.toString()}`;
+  io.to(room).emit("notification:new", notification);
+  console.log(
+    `📡 [SocketEmitter] emitNotificationToUser -> ${room}: id=${notification?.id || notification?._id || "unknown"}`
+  );
+  return true;
+};
+
+/**
+ * 7. Phát sự kiện có đơn hàng mới tới kênh Admin (order:created)
+ * Gửi tới room admin_channel
+ *
+ * @param orderSummary Tóm tắt đơn hàng mới
+ * @returns boolean true nếu đã phát thành công, false nếu socket chưa sẵn sàng
+ */
+export const emitOrderCreatedToAdmins = (orderSummary: any): boolean => {
+  const io = getSafeIO();
+  if (!io || !orderSummary) {
+    return false;
+  }
+
+  io.to("admin_channel").emit("order:created", orderSummary);
+  console.log(
+    `📡 [SocketEmitter] emitOrderCreatedToAdmins -> admin_channel: orderId=${orderSummary?.orderId || orderSummary?.id || "unknown"}`
+  );
+  return true;
+};
+
+export interface OrderStatusUpdatedPayload {
+  orderId: string;
+  orderNumber: string;
+  status: string;
+  previousStatus?: string;
+  paymentStatus: string;
+  updatedAt: string;
+  actorRole: "admin" | "customer" | "system";
+}
+
+/**
+ * 8. Phát sự kiện cập nhật trạng thái đơn hàng (order:status_updated)
+ * Luôn gửi tới admin_channel, và gửi thêm tới user:${userId} nếu có userId
+ *
+ * @param userId ID khách hàng sở hữu đơn (nếu có)
+ * @param payload Dữ liệu cập nhật trạng thái đơn hàng
+ * @returns boolean true nếu đã phát thành công, false nếu socket chưa sẵn sàng
+ */
+export const emitOrderStatusUpdated = (
+  userId: string | null | undefined,
+  payload: OrderStatusUpdatedPayload
+): boolean => {
+  const io = getSafeIO();
+  if (!io || !payload) {
+    return false;
+  }
+
+  io.to("admin_channel").emit("order:status_updated", payload);
+
+  const normalizedUserId = userId ? userId.toString().trim() : "";
+  if (normalizedUserId) {
+    io.to(`user:${normalizedUserId}`).emit("order:status_updated", payload);
+  }
+
+  console.log(
+    `📡 [SocketEmitter] emitOrderStatusUpdated -> admin_channel${
+      normalizedUserId ? ` & user:${normalizedUserId}` : ""
+    }: orderId=${payload.orderId}, status=${payload.status}`
+  );
+  return true;
+};
+
 export default {
   getSafeIO,
   emitNewMessage,
@@ -186,4 +273,7 @@ export default {
   emitKpiUpdated,
   emitConversationStatusChanged,
   emitUserTyping,
+  emitNotificationToUser,
+  emitOrderCreatedToAdmins,
+  emitOrderStatusUpdated,
 };

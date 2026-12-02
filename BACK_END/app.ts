@@ -48,6 +48,8 @@ import aiChatRoutes from "./src/routes/aiChat.routes";
 import adminReviewRoutes from "./src/routes/admin/admin.review.routes";
 import adminConversationRoutes from "./src/routes/admin/admin.conversation.routes";
 import customerConversationRoutes from "./src/routes/customer/customer.conversation.routes";
+import notificationRoutes from "./src/routes/notification.routes";
+import adminNotificationRoutes from "./src/routes/admin/admin.notification.routes";
 
 
 /**
@@ -232,6 +234,8 @@ app.use("/api/admin/payments", adminPaymentRoutes);
 app.use("/api/admin/reviews", adminReviewRoutes);
 app.use("/api/admin/conversations", adminConversationRoutes);
 app.use("/api/customer/conversations", customerConversationRoutes);
+app.use("/api/notifications", notificationRoutes);
+app.use("/api/admin/notifications", adminNotificationRoutes);
 
 // =======================================================
 // API QUẢN TRỊ CATALOG — đồng nhất quy ước /api/admin/*

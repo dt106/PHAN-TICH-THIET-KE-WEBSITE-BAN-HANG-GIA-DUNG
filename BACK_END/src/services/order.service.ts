@@ -5,7 +5,66 @@ import CouponUsage from "../models/CouponUsage.model";
 import Order, { IOrder, OrderStatus } from "../models/Order.model";
 import OrderItem from "../models/OrderItem.model";
 import ProductVariant from "../models/ProductVariant.model";
+import { emitOrderStatusUpdated } from "../socket/socketEmitter";
+import {
+  formatCurrencyVnd,
+  notifyAdmins,
+  notifyUser,
+  runNotificationSafely,
+} from "./notification.service";
 import { recordCodPayment, refundPaidPaymentForOrder } from "./payment.service";
+
+type NotifiableOrderStatus = Exclude<OrderStatus, "pending">;
+
+const ORDER_STATUS_NOTIFICATION_COPY: Record<
+  NotifiableOrderStatus,
+  (orderNumber: string) => { title: string; content: string }
+> = {
+  confirmed: (orderNumber) => ({
+    title: `Đơn hàng #${orderNumber} đã được xác nhận`,
+    content: "Cửa hàng đã xác nhận đơn hàng và đang chuẩn bị hàng.",
+  }),
+  processing: (orderNumber) => ({
+    title: `Đơn hàng #${orderNumber} đang được đóng gói`,
+    content: `Sản phẩm trong đơn #${orderNumber} đang được đóng gói.`,
+  }),
+  shipping: (orderNumber) => ({
+    title: `Đơn hàng #${orderNumber} đang được giao`,
+    content: "Đơn hàng đã bàn giao đơn vị vận chuyển. Vui lòng chú ý điện thoại.",
+  }),
+  delivered: (orderNumber) => ({
+    title: `Đơn hàng #${orderNumber} đã giao thành công`,
+    content: 'Vui lòng kiểm tra sản phẩm và bấm "Đã nhận hàng" để hoàn tất.',
+  }),
+  completed: (orderNumber) => ({
+    title: `Đơn hàng #${orderNumber} đã hoàn tất`,
+    content: "Cảm ơn bạn đã mua sắm tại cửa hàng!",
+  }),
+  cancelled: (orderNumber) => ({
+    title: `Đơn hàng #${orderNumber} đã bị hủy`,
+    content: `Đơn hàng #${orderNumber} đã bị hủy bởi quản trị viên.`,
+  }),
+  returned: (orderNumber) => ({
+    title: `Xác nhận hoàn trả đơn #${orderNumber}`,
+    content: `Yêu cầu hoàn trả cho đơn hàng #${orderNumber} đã được xử lý.`,
+  }),
+};
+
+const emitOrderStatusChange = (
+  order: IOrder,
+  previousStatus: OrderStatus,
+  actorRole: "admin" | "customer"
+): void => {
+  emitOrderStatusUpdated(order.userId?.toString(), {
+    orderId: order._id.toString(),
+    orderNumber: order.orderNumber,
+    status: order.status,
+    previousStatus,
+    paymentStatus: order.paymentStatus,
+    updatedAt: (order.updatedAt ?? new Date()).toISOString(),
+    actorRole,
+  });
+};
 
 export const ORDER_STATUS_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   pending: ["confirmed", "cancelled"],
@@ -120,9 +179,26 @@ export const confirmDeliveryByCustomer = async (
 
   // COD đã được ghi nhận tiền ngay khi vào delivered; bước này chỉ chốt
   // khách xác nhận không có vấn đề và đóng đơn.
+  const previousStatus = order.status;
   order.status = "completed";
   order.completedAt = new Date();
   await order.save();
+
+  const orderIdStr = order._id.toString();
+  await runNotificationSafely(`confirmDelivery.notifyAdmins(${orderIdStr})`, () =>
+    notifyAdmins({
+      senderId: userId,
+      type: "order",
+      title: `Đơn #${order.orderNumber} đã hoàn tất`,
+      content: `Khách hàng ${order.customerName} đã xác nhận nhận hàng.`,
+      referenceType: "order",
+      referenceId: orderIdStr,
+      actionUrl: `/orders/${orderIdStr}`,
+    })
+  );
+  await runNotificationSafely(`confirmDelivery.emit(${orderIdStr})`, () => {
+    emitOrderStatusChange(order, previousStatus, "customer");
+  });
 
   return order;
 };
@@ -147,12 +223,29 @@ export const cancelMyOrder = async (
     );
   }
 
+  const previousStatus = order.status;
   order.status = "cancelled";
   order.cancelledAt = new Date();
   await order.save();
 
   await restockOrderItems(order._id);
   await rollbackCouponUsage(order);
+
+  const orderIdStr = order._id.toString();
+  await runNotificationSafely(`cancelMyOrder.notifyAdmins(${orderIdStr})`, () =>
+    notifyAdmins({
+      senderId: userId,
+      type: "order",
+      title: `Khách đã hủy đơn #${order.orderNumber}`,
+      content: `${order.customerName} đã tự hủy đơn hàng.`,
+      referenceType: "order",
+      referenceId: orderIdStr,
+      actionUrl: `/orders/${orderIdStr}`,
+    })
+  );
+  await runNotificationSafely(`cancelMyOrder.emit(${orderIdStr})`, () => {
+    emitOrderStatusChange(order, previousStatus, "customer");
+  });
 
   return order;
 };
@@ -227,7 +320,8 @@ export const getOrderByIdAdmin = async (
 
 export const updateOrderStatusAdmin = async (
   orderId: string,
-  nextStatus: OrderStatus
+  nextStatus: OrderStatus,
+  adminId?: string | null
 ): Promise<IOrder> => {
   const order = await Order.findById(new Types.ObjectId(orderId));
 
@@ -243,6 +337,8 @@ export const updateOrderStatusAdmin = async (
       `Không thể chuyển đơn hàng từ trạng thái '${order.status}' sang '${nextStatus}'.`
     );
   }
+
+  const previousStatus = order.status;
 
   if (order.status === "pending" && nextStatus === "confirmed") {
     order.confirmedAt = new Date();
@@ -269,6 +365,8 @@ export const updateOrderStatusAdmin = async (
     await recordCodPayment(order);
   }
 
+  let autoRefunded = false;
+
   if (nextStatus === "cancelled") {
     order.cancelledAt = new Date();
     await order.save();
@@ -279,11 +377,9 @@ export const updateOrderStatusAdmin = async (
       order.paymentStatus = "refunded";
       await order.save();
       await refundPaidPaymentForOrder(order._id, "Đơn hàng bị hủy bởi quản trị viên.");
+      autoRefunded = true;
     }
-    return order;
-  }
-
-  if (nextStatus === "returned") {
+  } else if (nextStatus === "returned") {
     await order.save();
     await restockOrderItems(order._id);
     await rollbackCouponUsage(order);
@@ -292,10 +388,49 @@ export const updateOrderStatusAdmin = async (
       await order.save();
       // Ghi bản ghi hoàn tiền trên Payment (trước đây chỉ sửa Order).
       await refundPaidPaymentForOrder(order._id, "Đơn hàng bị hoàn trả.");
+      autoRefunded = true;
     }
-    return order;
+  } else {
+    await order.save();
   }
 
-  await order.save();
+  const orderIdStr = order._id.toString();
+  const actionUrl = `/orders/${orderIdStr}`;
+
+  if (order.userId && nextStatus !== "pending") {
+    const copy = ORDER_STATUS_NOTIFICATION_COPY[nextStatus](order.orderNumber);
+    await runNotificationSafely(`updateOrderStatusAdmin.notifyUser(${orderIdStr})`, () =>
+      notifyUser({
+        userId: order.userId!.toString(),
+        senderId: adminId ?? null,
+        type: "order",
+        title: copy.title,
+        content: copy.content,
+        referenceType: "order",
+        referenceId: orderIdStr,
+        actionUrl,
+      })
+    );
+  }
+
+  if (order.userId && autoRefunded) {
+    await runNotificationSafely(`updateOrderStatusAdmin.notifyRefund(${orderIdStr})`, () =>
+      notifyUser({
+        userId: order.userId!.toString(),
+        senderId: adminId ?? null,
+        type: "payment",
+        title: `Đã hoàn tiền đơn #${order.orderNumber}`,
+        content: `Khoản thanh toán ${formatCurrencyVnd(order.totalAmount)} cho đơn #${order.orderNumber} đã được hoàn lại.`,
+        referenceType: "order",
+        referenceId: orderIdStr,
+        actionUrl,
+      })
+    );
+  }
+
+  await runNotificationSafely(`updateOrderStatusAdmin.emit(${orderIdStr})`, () => {
+    emitOrderStatusChange(order, previousStatus, "admin");
+  });
+
   return order;
 };
