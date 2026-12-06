@@ -2,7 +2,7 @@ import { Types } from "mongoose";
 import { AppError } from "../utils/appError";
 import Wishlist, { IWishlist } from "../models/Wishlist.model";
 import Product from "../models/Product.model";
-import ProductMedia from "../models/ProductMedia.model";
+import { getPrimaryImageMap } from "./product-media.service";
 import { addToCart } from "./cart.service";
 
 export interface WishlistItemDetail {
@@ -36,15 +36,7 @@ export const getUserWishlist = async (userId: string): Promise<WishlistItemDetai
     .map((r: any) => r.productId?._id)
     .filter((id) => Boolean(id));
 
-  const primaryMedias = await ProductMedia.find({
-    productId: { $in: productIds },
-    isPrimary: true,
-  }).lean();
-
-  const mediaMap = new Map<string, string>();
-  primaryMedias.forEach((m) => {
-    mediaMap.set(m.productId.toString(), m.mediaUrl);
-  });
+  const mediaMap = await getPrimaryImageMap(productIds);
 
   return records
     .filter((item: any) => Boolean(item.productId))

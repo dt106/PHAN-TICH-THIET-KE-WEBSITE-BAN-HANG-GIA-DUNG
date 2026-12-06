@@ -35,6 +35,8 @@
   width: 36px;
   height: 36px;
   margin-right: 10px;
+  vertical-align: middle;
+  object-fit: cover;
   border-radius: 8px;
   background: var(--store-cream);
   color: var(--store-gold);
@@ -141,4 +143,69 @@
     flex-direction: column;
     align-items: stretch;
   }
+}
+
+.review {
+  display: grid;
+  gap: 10px;
+  padding: 14px 0;
+  border-top: 1px solid var(--store-line);
+}
+
+.stars {
+  display: flex;
+  gap: 4px;
+}
+
+.stars button {
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: var(--store-gray);
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.stars .starOn {
+  color: var(--store-gold);
+}
+
+.quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.quick button {
+  padding: 6px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  background: var(--ui-surface);
+  color: var(--store-text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.quick button:hover {
+  border-color: var(--store-gold);
+  color: var(--store-gold);
+}
+
+.review textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  font: inherit;
+  resize: vertical;
+}
+
+.stars button:focus-visible,
+.quick button:focus-visible,
+.review textarea:focus-visible {
+  outline: none;
+  border-color: var(--ui-primary);
+  box-shadow: var(--ui-focus);
 }

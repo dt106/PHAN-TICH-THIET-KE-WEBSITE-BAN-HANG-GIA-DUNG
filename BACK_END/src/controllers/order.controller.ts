@@ -126,3 +126,33 @@ export const updateOrderStatusAdmin = async (req: Request, res: Response, next: 
     next(error);
   }
 };
+
+export const getMyOrderReviews = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const reviews = await orderService.getMyOrderReviews(req.user!.userId, String(req.params.id));
+    return res.status(200).json({
+      success: true,
+      message: "Lấy đánh giá của đơn hàng thành công.",
+      data: reviews,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const reviewOrderProduct = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const review = await orderService.reviewOrderProduct(
+      req.user!.userId,
+      String(req.params.id),
+      { productId: req.body.productId, rating: Number(req.body.rating), content: req.body.content }
+    );
+    return res.status(200).json({
+      success: true,
+      message: "Cảm ơn bạn đã đánh giá sản phẩm.",
+      data: review,
+    });
+  } catch (error) {
+    next(error);
+  }
+};

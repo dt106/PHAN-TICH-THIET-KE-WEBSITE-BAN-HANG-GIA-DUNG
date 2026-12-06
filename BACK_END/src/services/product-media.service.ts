@@ -4,6 +4,24 @@ import { AppError } from "../utils/appError";
 import type { Express } from "express";
 import { uploadImageService } from "./upload.service";
 
+/**
+ * productId → URL ảnh chính (nếu lỡ có nhiều ảnh chính thì lấy ảnh có sortOrder nhỏ nhất).
+ * Dùng chung cho danh sách sản phẩm, giỏ hàng, yêu thích và đơn hàng.
+ */
+export const getPrimaryImageMap = async (
+  productIds: unknown[]
+): Promise<Map<string, string>> => {
+  const medias = await ProductMedia.find({ productId: { $in: productIds }, isPrimary: true })
+    .sort({ sortOrder: 1 })
+    .lean();
+  const map = new Map<string, string>();
+  medias.forEach((media) => {
+    const key = media.productId.toString();
+    if (!map.has(key)) map.set(key, media.mediaUrl);
+  });
+  return map;
+};
+
 interface MediaPayload {
   mediaType: "image" | "video";
   mediaUrl: string;

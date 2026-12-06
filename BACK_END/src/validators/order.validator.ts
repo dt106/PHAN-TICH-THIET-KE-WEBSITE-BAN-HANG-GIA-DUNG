@@ -63,3 +63,15 @@ export const updateOrderStatusValidator = [
     .isIn(ORDER_STATUSES)
     .withMessage("Trạng thái đơn hàng không hợp lệ"),
 ];
+
+export const orderReviewValidator = [
+  ...orderIdParamValidator,
+  body("productId").isMongoId().withMessage("ID sản phẩm không hợp lệ"),
+  body("rating").isInt({ min: 1, max: 5 }).withMessage("Số sao phải từ 1 đến 5"),
+  body("content")
+    .optional({ values: "null" })
+    .isString()
+    .trim()
+    .isLength({ max: 1000 })
+    .withMessage("Nội dung đánh giá tối đa 1000 ký tự"),
+];
