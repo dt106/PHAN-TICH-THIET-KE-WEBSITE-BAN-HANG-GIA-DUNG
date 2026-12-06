@@ -1,5 +1,5 @@
 import { request, toQuery } from "./http.ts";
-import type { Order, OrderItem, OrderStatus } from "../types/api.ts";
+import type { Order, OrderItem, OrderStatus, ProductReview } from "../types/api.ts";
 
 const getMyOrders = (
   params: { status?: OrderStatus; page?: number; limit?: number } = {},
@@ -15,10 +15,19 @@ const confirmDelivery = (id: string) => request<Order>(`/api/orders/${id}/confir
     method: "PUT",
   });
 
+const getOrderReviews = (id: string) => request<ProductReview[]>(`/api/orders/${id}/reviews`);
+
+const reviewProduct = (
+  id: string,
+  body: { productId: string; rating: number; content: string },
+) => request<ProductReview>(`/api/orders/${id}/reviews`, { method: "POST", body });
+
 export const orderService = {
   getMyOrders,
   getOrder,
   getOrderItems,
   cancelOrder,
   confirmDelivery,
+  getOrderReviews,
+  reviewProduct,
 };

@@ -197,6 +197,8 @@ export type Order = {
 
 export type OrderItem = {
   id: string;
+  productId: string;
+  productImage?: string | null;
   productName: string;
   productSku?: string | null;
   variantSku?: string | null;
@@ -204,6 +206,13 @@ export type OrderItem = {
   quantity: number;
   unitPrice: number;
   totalPrice: number;
+};
+
+export type ProductReview = {
+  id: string;
+  productId: string;
+  rating: number;
+  content?: string | null;
 };
 
 export type CheckoutLine = {

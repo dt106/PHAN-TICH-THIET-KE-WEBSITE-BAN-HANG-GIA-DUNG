@@ -4,7 +4,9 @@ import Coupon from "../models/Coupon.model";
 import CouponUsage from "../models/CouponUsage.model";
 import Order, { IOrder, OrderStatus } from "../models/Order.model";
 import OrderItem from "../models/OrderItem.model";
+import ProductReview from "../models/ProductReview.model";
 import ProductVariant from "../models/ProductVariant.model";
+import { syncProductReviewStatistics } from "./admin/admin.review.service";
 import { emitOrderStatusUpdated } from "../socket/socketEmitter";
 import {
   formatCurrencyVnd,
@@ -433,4 +435,53 @@ export const updateOrderStatusAdmin = async (
   });
 
   return order;
+};
+
+/**
+ * Đánh giá của khách cho các sản phẩm trong đơn.
+ * Mỗi khách chỉ có một đánh giá cho mỗi sản phẩm (unique productId + userId),
+ * nên tra theo sản phẩm chứ không theo orderId.
+ */
+export const getMyOrderReviews = async (userId: string, orderId: string) => {
+  const order = await getOrderDetailForUser(userId, orderId);
+  const productIds = await OrderItem.distinct("productId", { orderId: order._id });
+  return ProductReview.find({
+    userId: new Types.ObjectId(userId),
+    productId: { $in: productIds },
+  });
+};
+
+/**
+ * Khách đánh giá một sản phẩm trong đơn đã hoàn thành. Gửi lại = sửa đánh giá cũ.
+ */
+export const reviewOrderProduct = async (
+  userId: string,
+  orderId: string,
+  input: { productId: string; rating: number; content?: string }
+) => {
+  const order = await getOrderDetailForUser(userId, orderId);
+  if (order.status !== "completed") {
+    throw createHttpError(400, "Chỉ có thể đánh giá khi đơn hàng đã hoàn thành.");
+  }
+
+  const productId = new Types.ObjectId(input.productId);
+  if (!(await OrderItem.exists({ orderId: order._id, productId }))) {
+    throw createHttpError(400, "Sản phẩm không thuộc đơn hàng này.");
+  }
+
+  const review = await ProductReview.findOneAndUpdate(
+    { productId, userId: new Types.ObjectId(userId) },
+    {
+      $set: {
+        rating: input.rating,
+        content: input.content?.trim() || null,
+        orderId: order._id,
+        isVerifiedPurchase: true,
+      },
+    },
+    { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
+  );
+
+  await syncProductReviewStatistics(productId);
+  return review;
 };

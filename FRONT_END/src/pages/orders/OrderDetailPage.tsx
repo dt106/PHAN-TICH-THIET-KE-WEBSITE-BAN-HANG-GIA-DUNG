@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { Star } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Button, ButtonLink, PageState, StatusBadge, showToast } from "../../components/common/index.ts";
 import { PageBanner } from "../../components/layout/PageBanner.tsx";
@@ -10,20 +11,111 @@ import { ORDER_STATUSES, orderStatusLabel, orderStatusTone, paymentMethodLabel, 
 import { orderService } from "../../services/order.service.ts";
 import { paymentService } from "../../services/payment.service.ts";
 import { getSocket } from "../../services/socket/socketClient.ts";
+import type { ProductReview } from "../../types/api.ts";
 import styles from "./OrderDetailPage.module.css";
 
 const flow = ORDER_STATUSES.filter((item) => item.value !== "cancelled" && item.value !== "returned");
+
+const QUICK_REVIEWS = [
+  "Sản phẩm chất lượng tốt",
+  "Đúng với mô tả",
+  "Giao hàng nhanh",
+  "Đóng gói cẩn thận",
+  "Đáng tiền",
+];
+
+function ReviewForm({
+  orderId,
+  productId,
+  productName,
+  review,
+  onSaved,
+}: {
+  orderId: string;
+  productId: string;
+  productName: string;
+  review?: ProductReview;
+  onSaved: () => void;
+}) {
+  const [busy, run] = useAction();
+  const [rating, setRating] = useState(review?.rating ?? 0);
+  const [content, setContent] = useState(review?.content ?? "");
+  const fieldId = `review-${productId}`;
+
+  return (
+    <form
+      className={styles.review}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!rating) {
+          showToast("Vui lòng chọn số sao.", "error");
+          return;
+        }
+        void run(async () => {
+          await orderService.reviewProduct(orderId, { productId, rating, content });
+          showToast(review ? "Đã cập nhật đánh giá." : "Cảm ơn bạn đã đánh giá.", "success");
+          onSaved();
+        });
+      }}
+    >
+      <strong>{productName}</strong>
+      <div className={styles.stars} role="radiogroup" aria-label={`Số sao cho ${productName}`}>
+        {[1, 2, 3, 4, 5].map((value) => (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={rating === value}
+            aria-label={`${value} sao`}
+            className={value <= rating ? styles.starOn : undefined}
+            onClick={() => setRating(value)}
+          >
+            <Star size={26} fill={value <= rating ? "currentColor" : "none"} aria-hidden="true" />
+          </button>
+        ))}
+      </div>
+      <div className={styles.quick}>
+        {QUICK_REVIEWS.map((text) => (
+          <button
+            key={text}
+            type="button"
+            onClick={() =>
+              setContent((current) => (current.includes(text) ? current : current ? `${current.trimEnd()}. ${text}` : text))
+            }
+          >
+            {text}
+          </button>
+        ))}
+      </div>
+      <label htmlFor={fieldId} className="muted">Nhận xét của bạn</label>
+      <textarea
+        id={fieldId}
+        rows={3}
+        maxLength={1000}
+        placeholder="Chia sẻ cảm nhận về sản phẩm…"
+        value={content}
+        onChange={(event) => setContent(event.target.value)}
+      />
+      <div>
+        <Button type="submit" variant="primary" loading={busy}>
+          {review ? "Cập nhật đánh giá" : "Gửi đánh giá"}
+        </Button>
+      </div>
+    </form>
+  );
+}
 
 export function OrderDetailPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
   const [busy, run] = useAction();
   const { data, error, loading, reload } = useRequest(async () => {
-    const [orderResult, itemResult] = await Promise.all([
+    const [orderResult, itemResult, reviewResult] = await Promise.all([
       orderService.getOrder(id),
       orderService.getOrderItems(id),
+      orderService.getOrderReviews(id),
     ]);
-    return { order: orderResult.data, items: itemResult.data };
+    return { order: orderResult.data, items: itemResult.data, reviews: reviewResult.data };
   }, [id]);
 
   useEffect(() => {
@@ -43,6 +135,11 @@ export function OrderDetailPage() {
 
   const order = data?.order;
   const items = data?.items ?? [];
+  const reviews = data?.reviews ?? [];
+  // Đánh giá theo sản phẩm: gộp các dòng cùng sản phẩm (khác biến thể).
+  const reviewItems = items.filter(
+    (item, index) => items.findIndex((other) => other.productId === item.productId) === index,
+  );
   if (!order) {
     return (
       <div className="wrap section">
@@ -125,7 +222,11 @@ export function OrderDetailPage() {
             {items.map((item) => (
               <tr key={item.id}>
                 <td>
-                  <span className={styles.mark} aria-hidden="true">{item.productName.slice(0, 1)}</span>
+                  {item.productImage ? (
+                    <img className={styles.mark} src={item.productImage} alt="" />
+                  ) : (
+                    <span className={styles.mark} aria-hidden="true">{item.productName.slice(0, 1)}</span>
+                  )}
                   {item.productName}
                 </td>
                 <td>{item.quantity}</td>
@@ -141,6 +242,25 @@ export function OrderDetailPage() {
           shipping={order.shippingFee}
           total={order.totalAmount}
         />
+
+        {order.status === "completed" ? (
+          <section className={`card ${styles.block}`}>
+            <h2>Đánh giá sản phẩm</h2>
+            {reviewItems.map((item) => {
+              const review = reviews.find((entry) => entry.productId === item.productId);
+              return (
+                <ReviewForm
+                  key={`${item.productId}-${review?.id ?? "new"}`}
+                  orderId={order.id}
+                  productId={item.productId}
+                  productName={item.productName}
+                  review={review}
+                  onSaved={reload}
+                />
+              );
+            })}
+          </section>
+        ) : null}
 
         <div className={styles.actions}>
           {canCancel ? (

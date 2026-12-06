@@ -3,6 +3,7 @@ import Product, { IProduct } from "../models/Product.model";
 import Category from "../models/Category.model";
 import Brand from "../models/Brand.model";
 import ProductMedia from "../models/ProductMedia.model";
+import { getPrimaryImageMap } from "./product-media.service";
 import ProductVariant from "../models/ProductVariant.model";
 import VariantAttribute from "../models/VariantAttribute.model";
 import OrderItem from "../models/OrderItem.model";
@@ -128,22 +129,7 @@ const toPlainProduct = (product: IProduct): Record<string, any> => {
 const attachPrimaryThumbnails = async (
   products: IProduct[]
 ): Promise<Record<string, any>[]> => {
-  const productIds = products.map((product) => product._id);
-
-  const primaryMedias = await ProductMedia.find({
-    productId: { $in: productIds },
-    isPrimary: true,
-  })
-    .sort({ sortOrder: 1 })
-    .lean();
-
-  const thumbnailMap = new Map<string, string>();
-  primaryMedias.forEach((media) => {
-    const key = media.productId.toString();
-    if (!thumbnailMap.has(key)) {
-      thumbnailMap.set(key, media.mediaUrl);
-    }
-  });
+  const thumbnailMap = await getPrimaryImageMap(products.map((product) => product._id));
 
   return products.map((product) => ({
     ...toPlainProduct(product),

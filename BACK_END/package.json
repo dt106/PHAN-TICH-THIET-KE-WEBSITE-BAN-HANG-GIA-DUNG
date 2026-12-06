@@ -21,6 +21,7 @@
     "test:session3": "tsx scripts/test-session3-integration.ts",
     "test:cart": "tsx scripts/test-cart.ts",
     "test:wishlist": "tsx scripts/test-wishlist.ts",
+    "test:order-review": "tsx scripts/test-order-review.ts",
     "test:coupon": "tsx scripts/test-coupon.ts",
     "test:session4": "tsx scripts/test-session4-integration.ts",
     "test:checkout": "tsx scripts/test-checkout.ts",

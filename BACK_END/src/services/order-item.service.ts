@@ -2,6 +2,8 @@ import { Types } from "mongoose";
 import { AppError } from "../utils/appError";
 import Order from "../models/Order.model";
 import OrderItem, { IOrderItem } from "../models/OrderItem.model";
+import ProductVariant from "../models/ProductVariant.model";
+import { getPrimaryImageMap } from "./product-media.service";
 
 export interface RequesterContext {
   userId: string;
@@ -30,7 +32,7 @@ const createHttpError = (statusCode: number, message: string): Error =>
 export const getOrderItems = async (
   requester: RequesterContext,
   orderId: string
-): Promise<IOrderItem[]> => {
+): Promise<Record<string, unknown>[]> => {
   const order = await Order.findById(new Types.ObjectId(orderId)).select("userId");
 
   if (!order) {
@@ -44,7 +46,24 @@ export const getOrderItems = async (
     throw createHttpError(404, "Đơn hàng không tồn tại hoặc không thuộc về bạn.");
   }
 
-  return OrderItem.find({ orderId: order._id }).sort({ createdAt: 1 });
+  const items = await OrderItem.find({ orderId: order._id }).sort({ createdAt: 1 });
+
+  // Ảnh hiển thị: ảnh biến thể, không có thì ảnh chính của sản phẩm (giống giỏ hàng).
+  const [variants, productImage] = await Promise.all([
+    ProductVariant.find({ _id: { $in: items.map((item) => item.variantId).filter(Boolean) } })
+      .select("image")
+      .lean(),
+    getPrimaryImageMap(items.map((item) => item.productId)),
+  ]);
+  const variantImage = new Map(variants.map((variant) => [variant._id.toString(), variant.image]));
+
+  return items.map((item) => ({
+    ...item.toJSON(),
+    productImage:
+      (item.variantId && variantImage.get(item.variantId.toString())) ||
+      productImage.get(item.productId.toString()) ||
+      null,
+  }));
 };
 
 export const getAllOrderItemsAdmin = async (query: {

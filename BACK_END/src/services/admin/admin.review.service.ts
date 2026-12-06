@@ -55,7 +55,7 @@ const normalizePositiveInteger = (
  * Tính lại điểm trung bình và tổng số đánh giá đã duyệt
  * của một sản phẩm.
  */
-const syncProductReviewStatistics = async (
+export const syncProductReviewStatistics = async (
     productId: Types.ObjectId
 ): Promise<void> => {
     const [statistics] = await ProductReview.aggregate<{

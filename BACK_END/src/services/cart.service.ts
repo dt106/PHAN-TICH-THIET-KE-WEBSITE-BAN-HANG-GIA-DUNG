@@ -2,8 +2,8 @@ import { Types } from "mongoose";
 import { AppError } from "../utils/appError";
 import Cart, { ICart } from "../models/Cart.model";
 import Product from "../models/Product.model";
-import ProductMedia from "../models/ProductMedia.model";
 import ProductVariant from "../models/ProductVariant.model";
+import { getPrimaryImageMap } from "./product-media.service";
 
 export interface CartItemResponse {
   id: string;
@@ -44,15 +44,7 @@ export const getUserCart = async (userId: string): Promise<CartSummaryResponse> 
   const productIds = cartRecords
     .map((item: any) => item.productId?._id)
     .filter(Boolean);
-  const primaryMedias = await ProductMedia.find({
-    productId: { $in: productIds },
-    isPrimary: true,
-  }).lean();
-  const mediaMap = new Map<string, string>();
-  primaryMedias.forEach((media) => {
-    const key = media.productId.toString();
-    if (!mediaMap.has(key)) mediaMap.set(key, media.mediaUrl);
-  });
+  const mediaMap = await getPrimaryImageMap(productIds);
 
   let subtotal = 0;
   let totalQuantity = 0;
